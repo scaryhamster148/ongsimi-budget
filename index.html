@@ -293,7 +293,7 @@ dialog h3{font-size:22px;font-weight:800;display:flex;justify-content:space-betw
 <dialog id="fdlg">
   <form id="fForm" method="dialog">
     <h3><span id="fTitle">자금 추가</span><button class="ib" type="button" id="fClose" aria-label="닫기"><svg class="i"><use href="#i-x"/></svg></button></h3>
-    <div class="seg" id="fKind"><button type="button" data-v="prize" aria-pressed="true">상금·지원금</button><button type="button" data-v="personal" aria-pressed="false">사비 출자</button><button type="button" data-v="other" aria-pressed="false">기타</button></div>
+    <div class="seg" id="fKind"><button type="button" data-v="prize" aria-pressed="true">상금·지원금</button><button type="button" data-v="other" aria-pressed="false">기타</button></div>
     <label for="fSrc"><span id="fSrcL">어디서 받았나요</span><input id="fSrc" type="text" maxlength="60" list="srcs"></label>
     <datalist id="srcs"></datalist>
     <div class="two">
@@ -347,7 +347,7 @@ const fmtD = s => { const p = parseD(s); return p.y + '. ' + p.m + '. ' + p.d + 
 
 let code = '';
 let S = {fx_rate: 1400, funds: [], expenses: []};
-const KINDS = {prize: '상금·지원금', personal: '사비 출자', other: '기타'};
+const KINDS = {prize: '상금·지원금', other: '기타'};
 let loaded = false, filter = 'all', editing = null, busy = 0;
 
 const today = () => { const t = new Date(); return {y: t.getFullYear(), m: t.getMonth() + 1, d: t.getDate()}; };
@@ -466,31 +466,27 @@ function render() {
 
 /* ---------- 공동자금 ---------- */
 function renderFunds(c) {
-  const by = {prize: 0, personal: 0, other: 0}, who = {};
-  for (const f of S.funds) if (!f.pending) {
-    by[f.kind] = (by[f.kind] || 0) + Number(f.amount);
-    if (f.kind === 'personal') { const k = f.source || '이름 없음'; who[k] = (who[k] || 0) + Number(f.amount); }
-  }
-  const people = Object.entries(who).map(([k, v]) => esc(k) + ' ' + esc(won(v))).join(', ');
+  const by = {prize: 0, other: 0};
+  for (const f of S.funds) if (!f.pending) by[f.kind === 'prize' ? 'prize' : 'other'] += Number(f.amount);
   $('fundSum').innerHTML = '<div>들어온 공동자금 <b class="n">' + esc(won(c.total)) + '</b></div>'
-    + '<div class="hint">상금·지원금 ' + esc(won(by.prize)) + ' · 사비 출자 ' + esc(won(by.personal)) + (people ? ' (' + people + ')' : '') + (by.other ? ' · 기타 ' + esc(won(by.other)) : '') + '</div>'
+    + '<div class="hint">상금·지원금 ' + esc(won(by.prize)) + (by.other ? ' · 기타 ' + esc(won(by.other)) : '') + '</div>'
     + (c.pending > 0 ? '<div class="hint">입금 예정 ' + esc(won(c.pending)) + '은 아직 잔액에 넣지 않았어요</div>' : '');
   $('funds').innerHTML = S.funds.length ? S.funds.map(f =>
     '<li data-id="' + esc(f.id) + '" tabindex="0"><span class="d">' + esc(fmtD(f.date)) + '</span>'
-    + '<span class="s"><span>' + esc(f.source || KINDS[f.kind]) + '<span class="tag' + (f.pending ? ' p' : '') + '">' + (f.pending ? '입금 예정' : esc(KINDS[f.kind])) + '</span></span>'
+    + '<span class="s"><span>' + esc(f.source || KINDS[f.kind] || '기타') + '<span class="tag' + (f.pending ? ' p' : '') + '">' + (f.pending ? '입금 예정' : esc(KINDS[f.kind] || '기타')) + '</span></span>'
     + (f.memo ? '<small>' + esc(f.memo) + '</small>' : '')
     + (f.pending ? '<span><button class="btn sm in" type="button" data-in="' + esc(f.id) + '">들어왔어요</button></span>' : '') + '</span>'
     + '<span class="v n">' + esc(won(f.amount)) + '</span></li>').join('')
-    : '<li><span></span><span class="d">아직 들어온 자금이 없어요. 상금이나 사비 출자를 추가해 주세요.</span><span></span></li>';
-  $('srcs').innerHTML = [...new Set([...S.funds.map(f => f.source), ...S.expenses.map(e => e.payer)].filter(Boolean))].map(p => '<option value="' + esc(p) + '">').join('');
+    : '<li><span></span><span class="d">아직 들어온 자금이 없어요. 받은 상금이나 지원금을 추가해 주세요.</span><span></span></li>';
+  $('srcs').innerHTML = [...new Set(S.funds.map(f => f.source).filter(Boolean))].map(p => '<option value="' + esc(p) + '">').join('');
 }
 let fEditing = null;
-const SRC = {prize: ['어디서 받았나요', '예: OO 창업 대회 상금'], personal: ['누가 냈나요', '이름'], other: ['어디서 왔나요', '예: 앱 수익']};
-function fKindUI() { const k = segVal('fKind'); $('fSrcL').textContent = SRC[k][0]; $('fSrc').placeholder = SRC[k][1]; }
+const SRC = {prize: ['어디서 받았나요', '예: OO 창업 대회 상금'], other: ['어디서 왔나요', '예: 앱 수익']};
+function fKindUI() { const k = SRC[segVal('fKind')] ? segVal('fKind') : 'other'; $('fSrcL').textContent = SRC[k][0]; $('fSrc').placeholder = SRC[k][1]; }
 function openF(f) {
   fEditing = f ? f.id : null;
   $('fTitle').textContent = f ? '자금 고치기' : '자금 추가';
-  setSeg('fKind', f ? f.kind : 'prize');
+  setSeg('fKind', f && f.kind === 'other' ? 'other' : 'prize');
   $('fSrc').value = f ? f.source : '';
   $('fAmt').value = f ? Number(f.amount) : '';
   $('fDate').value = f ? f.date : ymd(new Date());
