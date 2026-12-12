@@ -78,21 +78,6 @@ label{display:grid;gap:6px;font-size:14px;color:var(--soft)}
 .stats p{margin:0;font-size:13px;color:var(--soft)}
 .stats b{display:block;font-size:clamp(18px,3.4vw,26px);font-weight:800}
 
-/* check */
-.check{background:var(--card)}
-.cgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
-.cin{display:grid;gap:12px}
-.amt{display:flex;gap:8px}
-.amt input{font-size:24px;font-weight:700;min-height:56px}
-#cRes{border:1.5px solid var(--line);border-radius:14px;padding:18px;background:var(--bg);display:grid;gap:12px}
-#cVerdict{display:flex;gap:10px;align-items:flex-start;font-size:19px;font-weight:800;line-height:1.3}
-#cVerdict.ok svg{color:#2a9d55}#cVerdict.warn svg,#cVerdict.no svg{color:var(--red)}
-.cmp{display:grid;gap:10px}
-.cmp div{display:grid;gap:2px;border-top:1px solid var(--con);padding-top:10px}
-.cmp .k{font-size:13px;color:var(--soft)}
-.cmp .x{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:15px}
-.cmp .a{color:var(--soft)}
-.cmp .v{font-weight:800;font-size:18px}
 .hint{font-size:13px;color:var(--soft);margin:0}
 
 /* cats */
@@ -163,7 +148,7 @@ dialog h3{font-size:22px;font-weight:800;display:flex;justify-content:space-betw
 #gate p{margin:0;color:var(--soft)}
 #gErr{color:var(--red);font-size:14px;min-height:20px}
 
-@media(max-width:720px){.cgrid,.sgrid{grid-template-columns:minmax(0,1fr)}.months{grid-template-columns:repeat(6,minmax(0,1fr));row-gap:26px}}
+@media(max-width:720px){.sgrid{grid-template-columns:minmax(0,1fr)}.months{grid-template-columns:repeat(6,minmax(0,1fr));row-gap:26px}}
 @media(max-width:420px){.two{grid-template-columns:minmax(0,1fr)}.stats b{font-size:17px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -204,26 +189,6 @@ dialog h3{font-size:22px;font-weight:800;display:flex;justify-content:space-betw
     <div><p>들어온 공동자금</p><b class="n" id="sTotal">–</b></div>
     <div><p>지금까지 쓴 돈</p><b class="n" id="sSpent">–</b></div>
     <div><p>매월 고정 지출</p><b class="n" id="sMonthly">–</b></div>
-  </div>
-</div></section>
-
-<section class="check band" id="check"><div class="wrap">
-  <h2>이거 사도 되나?</h2>
-  <div class="cgrid">
-    <div class="cin">
-      <label for="cAmt">금액</label>
-      <div class="amt">
-        <input id="cAmt" type="number" inputmode="decimal" min="0" step="any" placeholder="예: 30000">
-        <div class="seg" id="cCur" style="flex:none"><button type="button" data-v="KRW" aria-pressed="true">원</button><button type="button" data-v="USD" aria-pressed="false">달러</button></div>
-      </div>
-      <div class="seg" id="cType"><button type="button" data-v="once" aria-pressed="true">한 번만 결제</button><button type="button" data-v="monthly" aria-pressed="false">매월 결제</button></div>
-      <p class="hint" id="cConv"></p>
-    </div>
-    <div id="cRes">
-      <p class="hint" id="cNote" hidden></p>
-      <div id="cVerdict"><svg class="i"><use href="#i-wallet"/></svg><span>금액을 넣으면 바로 계산해 줘요</span></div>
-      <div class="cmp" id="cCmp"></div>
-    </div>
   </div>
 </div></section>
 
@@ -461,7 +426,6 @@ function render() {
   if (document.activeElement !== $('rate')) $('rate').value = Number(S.fx_rate);
   renderFunds(c);
   $('payers').innerHTML = [...new Set(S.expenses.map(e => e.payer).filter(Boolean))].map(p => '<option value="' + esc(p) + '">').join('');
-  renderCheck();
 }
 
 /* ---------- 공동자금 ---------- */
@@ -533,34 +497,8 @@ $('addFund').addEventListener('click', () => openF(null));
 $('fClose').addEventListener('click', () => $('fdlg').close());
 $('fCancel').addEventListener('click', () => $('fdlg').close());
 
-/* ---------- 이거 사도 되나 ---------- */
 const segVal = id => $(id).querySelector('[aria-pressed=true]').dataset.v;
 function setSeg(id, v) { for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === String(v))); }
-function renderCheck() {
-  const raw = parseFloat($('cAmt').value);
-  const cur = segVal('cCur'), type = segVal('cType');
-  const c = calc();
-  const V = $('cVerdict'), C = $('cCmp');
-  $('cConv').textContent = cur === 'USD' && raw > 0 ? usd(raw) + ' ≈ ' + won(raw * S.fx_rate) + ' (1달러 ' + nf.format(S.fx_rate) + '원)' : '';
-  if (!(raw > 0)) {
-    V.className = ''; V.innerHTML = '<svg class="i"><use href="#i-wallet"/></svg><span>금액을 넣으면 바로 계산해 줘요</span>';
-    C.innerHTML = ''; return;
-  }
-  const a = cur === 'USD' ? raw * S.fx_rate : raw;
-  const left2 = c.plan - a, monthly2 = c.monthly + (type === 'monthly' ? a : 0);
-  const r1 = runway(c.plan, c.monthly), r2 = runway(left2, monthly2);
-  $('cNote').hidden = !(c.pending > 0);
-  $('cNote').textContent = c.pending > 0 ? '입금 예정 ' + won(c.pending) + '까지 들어온다고 치고 계산했어요. 지금 잔액은 ' + won(c.left) + '이에요.' : '';
-  let cls, icon, msg;
-  if (left2 < 0) { cls = 'no'; icon = 'i-no'; msg = '공동자금이 ' + won(-left2) + ' 모자라요'; }
-  else if (r2 < 3) { cls = 'warn'; icon = 'i-warn'; msg = '살 수는 있지만 ' + monthsText(r2) + '밖에 못 버텨요'; }
-  else { cls = 'ok'; icon = 'i-ok'; msg = '사도 괜찮아요' + (r2 === Infinity ? '' : ' · ' + monthsText(r2) + ' 더 버텨요'); }
-  V.className = cls; V.innerHTML = '<svg class="i"><use href="#' + icon + '"/></svg><span>' + esc(msg) + '</span>';
-  const row = (k, x, y) => '<div><span class="k">' + k + '</span><span class="x"><span class="a n">' + esc(x) + ' →</span><span class="v n">' + esc(y) + '</span></span></div>';
-  C.innerHTML = row('남는 공동자금', won(c.plan), won(left2))
-    + row('매월 고정 지출', won(c.monthly), won(monthly2))
-    + row('버티는 기간', r1 === Infinity ? '고정 지출 없음' : monthsText(r1), r2 === Infinity ? '고정 지출 없음' : monthsText(r2) + (left2 >= 0 && r2 !== Infinity ? ' (' + untilText(r2) + '까지)' : ''));
-}
 
 /* ---------- server ---------- */
 async function rpc(fn, body) {
@@ -625,11 +563,11 @@ function openE(e) {
   $('dlg').showModal();
   if (!e) setTimeout(() => $('eName').focus(), 50);
 }
-for (const id of ['eCur', 'eRec', 'cCur', 'cType', 'fKind', 'fPend']) {
+for (const id of ['eCur', 'eRec', 'fKind', 'fPend']) {
   $(id).addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return;
     setSeg(id, b.dataset.v);
-    if (id === 'eRec') eRecUI(); if (id === 'eCur') eConv(); if (id[0] === 'c') renderCheck(); if (id === 'fKind') fKindUI(); if (id === 'fPend') $('fPendH').hidden = b.dataset.v !== 'true';
+    if (id === 'eRec') eRecUI(); if (id === 'eCur') eConv(); if (id === 'fKind') fKindUI(); if (id === 'fPend') $('fPendH').hidden = b.dataset.v !== 'true';
   });
 }
 $('eAmt').addEventListener('input', eConv);
@@ -673,7 +611,6 @@ $('list').addEventListener('keydown', ev => { if (ev.key === 'Enter') ev.target.
 $('chips').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; filter = b.dataset.f; render(); });
 $('addTop').addEventListener('click', () => openE(null));
 $('addFab').addEventListener('click', () => openE(null));
-$('cAmt').addEventListener('input', renderCheck);
 $('reload').addEventListener('click', () => load());
 $('goSet').addEventListener('click', () => $('settings').scrollIntoView({behavior: 'smooth'}));
 
