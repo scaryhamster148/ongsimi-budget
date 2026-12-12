@@ -58,7 +58,10 @@ label{display:grid;gap:6px;font-size:14px;color:var(--soft)}
 #left.neg{color:var(--red)}
 #leftSub{font-size:16px;color:var(--soft)}
 .meter{height:30px;border:1.5px solid var(--line);border-radius:8px;display:flex;overflow:hidden;margin:20px 0 8px;background:var(--y)}
-.meter span{background:var(--ink);transition:width .4s}
+.meter span{transition:width .4s}
+#mUsed{background:var(--ink)}#mLeft{background:var(--y)}#mPend{background:repeating-linear-gradient(135deg,var(--con) 0 6px,transparent 6px 12px)}
+.meter{background:var(--bg)!important}
+#pend{margin-top:10px;display:inline-flex;gap:8px;align-items:center;font-size:15px;font-weight:600;border:1.5px dashed var(--line);border-radius:999px;padding:6px 14px}
 .mlab{display:flex;justify-content:space-between;font-size:13px;color:var(--soft)}
 .run{margin-top:26px;display:grid;gap:10px}
 #runT{font-size:clamp(20px,4vw,28px);font-weight:800;line-height:1.25}
@@ -126,6 +129,16 @@ label{display:grid;gap:6px;font-size:14px;color:var(--soft)}
 .hist li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;padding:9px 0;border-bottom:1px solid var(--con)}
 .hist .d{color:var(--soft)}
 .hist .v{font-weight:800}
+#funds li{cursor:pointer;align-items:center}
+#funds li:hover{background:var(--bg)}
+#funds .s{display:grid;gap:2px}
+#funds .s small{color:var(--soft);font-size:13px}
+#funds .tag{font-size:12px;font-weight:700;border:1.5px solid var(--line);border-radius:999px;padding:0 8px;margin-left:6px}
+#funds .tag.p{border-style:dashed}
+#funds .in{min-height:36px;padding:0 10px;font-size:13px;margin-top:4px}
+.fsum{display:grid;gap:4px;font-size:15px;margin-top:4px}
+.fsum b{font-weight:800}
+.sh{font-size:19px;font-weight:800;flex:1}
 .team{margin-top:22px;display:grid;gap:10px;font-size:14px}
 .team code{font-size:16px;font-weight:700;background:var(--bg);border:1.5px dashed var(--con);border-radius:8px;padding:8px 12px;overflow-wrap:anywhere}
 
@@ -171,23 +184,24 @@ dialog h3{font-size:22px;font-weight:800;display:flex;justify-content:space-betw
   <h1><svg class="i"><use href="#i-wallet"/></svg>옹심이 예산</h1>
   <span id="sync"><span class="dot"></span><span id="syncT">불러오는 중</span></span>
   <button class="ib" id="reload" aria-label="새로고침"><svg class="i"><use href="#i-refresh"/></svg></button>
-  <button class="ib" id="goSet" aria-label="예산과 환율 설정"><svg class="i"><use href="#i-gear"/></svg></button>
+  <button class="ib" id="goSet" aria-label="공동자금과 환율"><svg class="i"><use href="#i-gear"/></svg></button>
 </header>
 
 <main>
 <section class="hero band"><div class="wrap">
-  <div class="lbl">남은 예산</div>
+  <div class="lbl">지금 공동자금 잔액</div>
   <div id="left" class="n">–</div>
   <div id="leftSub">불러오는 중이에요</div>
-  <div class="meter" aria-hidden="true"><span id="meterUsed" style="width:0"></span></div>
-  <div class="mlab"><span>쓴 돈</span><span>남은 돈</span></div>
+  <div id="pend" hidden></div>
+  <div class="meter" aria-hidden="true"><span id="mUsed" style="width:0"></span><span id="mLeft" style="width:0"></span><span id="mPend" style="width:0"></span></div>
+  <div class="mlab"><span>쓴 돈</span><span>남은 돈</span><span id="mPendL" hidden>입금 예정</span></div>
   <div class="run">
     <div id="runT">–</div>
     <div class="months" id="months"></div>
     <p class="hint" id="runHint"></p>
   </div>
   <div class="stats">
-    <div><p>총예산</p><b class="n" id="sTotal">–</b></div>
+    <div><p>들어온 공동자금</p><b class="n" id="sTotal">–</b></div>
     <div><p>지금까지 쓴 돈</p><b class="n" id="sSpent">–</b></div>
     <div><p>매월 고정 지출</p><b class="n" id="sMonthly">–</b></div>
   </div>
@@ -206,6 +220,7 @@ dialog h3{font-size:22px;font-weight:800;display:flex;justify-content:space-betw
       <p class="hint" id="cConv"></p>
     </div>
     <div id="cRes">
+      <p class="hint" id="cNote" hidden></p>
       <div id="cVerdict"><svg class="i"><use href="#i-wallet"/></svg><span>금액을 넣으면 바로 계산해 줘요</span></div>
       <div class="cmp" id="cCmp"></div>
     </div>
@@ -224,15 +239,12 @@ dialog h3{font-size:22px;font-weight:800;display:flex;justify-content:space-betw
 </div></section>
 
 <section class="set band" id="settings"><div class="wrap">
-  <h2>예산과 환율</h2>
+  <h2>공동자금과 환율</h2>
   <div class="sgrid">
     <div>
-      <form id="bForm" class="row">
-        <label for="bAmt">총예산 (원)<input id="bAmt" type="number" inputmode="numeric" min="0" step="1" required></label>
-        <label for="bMemo">메모<input id="bMemo" type="text" maxlength="200" placeholder="예: 광고비 추가"></label>
-        <button class="btn pri" type="submit">바꾸기</button>
-      </form>
-      <ul class="hist" id="hist"></ul>
+      <div class="lh"><h3 class="sh">공동자금 들어온 기록</h3><button class="btn sm pri" id="addFund" type="button"><svg class="i"><use href="#i-plus"/></svg>자금 추가</button></div>
+      <div class="fsum" id="fundSum"></div>
+      <ul class="hist" id="funds"></ul>
     </div>
     <div>
       <form id="rForm" class="row">
@@ -278,6 +290,27 @@ dialog h3{font-size:22px;font-weight:800;display:flex;justify-content:space-betw
   </form>
 </dialog>
 
+<dialog id="fdlg">
+  <form id="fForm" method="dialog">
+    <h3><span id="fTitle">자금 추가</span><button class="ib" type="button" id="fClose" aria-label="닫기"><svg class="i"><use href="#i-x"/></svg></button></h3>
+    <div class="seg" id="fKind"><button type="button" data-v="prize" aria-pressed="true">상금·지원금</button><button type="button" data-v="personal" aria-pressed="false">사비 출자</button><button type="button" data-v="other" aria-pressed="false">기타</button></div>
+    <label for="fSrc"><span id="fSrcL">어디서 받았나요</span><input id="fSrc" type="text" maxlength="60" list="srcs"></label>
+    <datalist id="srcs"></datalist>
+    <div class="two">
+      <label for="fAmt">금액 (원)<input id="fAmt" type="number" inputmode="numeric" min="0" step="1" required></label>
+      <label for="fDate">날짜<input id="fDate" type="date" required></label>
+    </div>
+    <div class="seg" id="fPend"><button type="button" data-v="false" aria-pressed="true">들어왔어요</button><button type="button" data-v="true" aria-pressed="false">아직 안 들어왔어요</button></div>
+    <p class="hint" id="fPendH" hidden>입금 예정은 잔액에 넣지 않고, 버티는 기간 계산에만 따로 더해서 보여 줘요.</p>
+    <label for="fMemo">메모<textarea id="fMemo" maxlength="300"></textarea></label>
+    <div class="acts">
+      <button class="btn del" type="button" id="fDel" hidden>삭제</button>
+      <button class="btn" type="button" id="fCancel">취소</button>
+      <button class="btn pri" type="submit">저장</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="toast" role="status"><span id="toastT"></span><button id="toastB" hidden>되돌리기</button></div>
 
 <div id="gate">
@@ -313,7 +346,8 @@ const dim = (y, m) => new Date(y, m, 0).getDate();
 const fmtD = s => { const p = parseD(s); return p.y + '. ' + p.m + '. ' + p.d + '.'; };
 
 let code = '';
-let S = {total_budget: 0, fx_rate: 1400, changes: [], expenses: []};
+let S = {fx_rate: 1400, funds: [], expenses: []};
+const KINDS = {prize: '상금·지원금', personal: '사비 출자', other: '기타'};
 let loaded = false, filter = 'all', editing = null, busy = 0;
 
 const today = () => { const t = new Date(); return {y: t.getFullYear(), m: t.getMonth() + 1, d: t.getDate()}; };
@@ -343,8 +377,10 @@ function calc() {
     bc.spent += v;
     if (activeMonthly(e)) { monthly += krw(e); bc.monthly += krw(e); }
   }
-  const total = Number(S.total_budget);
-  return {total, spent, monthly, once, left: total - spent, byCat};
+  let total = 0, pending = 0;
+  for (const f of S.funds) { if (f.pending) pending += Number(f.amount); else total += Number(f.amount); }
+  const left = total - spent;
+  return {total, pending, spent, monthly, once, left, plan: left + pending, byCat};
 }
 const runway = (left, monthly) => monthly > 0 ? Math.max(0, left) / monthly : Infinity;
 function untilText(months) {
@@ -359,25 +395,34 @@ function render() {
   const L = $('left');
   L.textContent = won(c.left);
   L.classList.toggle('neg', c.left < 0);
-  $('leftSub').textContent = '총 ' + won(c.total) + ' 중 ' + won(c.spent) + '을 썼어요';
-  $('meterUsed').style.width = (c.total > 0 ? Math.min(100, c.spent / c.total * 100) : 100) + '%';
+  $('leftSub').textContent = '들어온 ' + won(c.total) + ' 중 ' + won(c.spent) + '을 썼어요';
+  $('pend').hidden = !(c.pending > 0);
+  $('pend').textContent = c.pending > 0 ? '입금 예정 ' + won(c.pending) + ' · 들어오면 ' + won(c.plan) : '';
+  const base = Math.max(c.total + c.pending, c.spent, 1);
+  const pct = x => (Math.max(0, x) / base * 100).toFixed(2) + '%';
+  $('mUsed').style.width = pct(Math.min(c.spent, c.total + c.pending));
+  $('mLeft').style.width = pct(c.left);
+  $('mPend').style.width = pct(Math.min(c.pending, c.plan));
+  $('mPendL').hidden = !(c.pending > 0);
   $('sTotal').textContent = won(c.total);
   $('sSpent').textContent = won(c.spent);
   $('sMonthly').textContent = won(c.monthly);
 
-  const r = runway(c.left, c.monthly);
+  const r = runway(c.plan, c.monthly);
   const runT = $('runT');
-  if (c.left < 0) runT.textContent = '예산을 ' + won(-c.left) + ' 넘었어요';
+  const pre = c.pending > 0 ? '입금 예정까지 합치면 ' : '이대로면 ';
+  if (c.plan < 0) runT.textContent = '공동자금보다 ' + won(-c.plan) + ' 더 썼어요';
   else if (r === Infinity) runT.textContent = '매월 나가는 고정 지출이 없어요';
-  else { runT.innerHTML = '이대로면 <b>' + esc(monthsText(r)) + '</b> 더 버텨요'; }
-  $('runHint').textContent = c.left >= 0 && r !== Infinity
+  else { runT.innerHTML = esc(pre) + '<b>' + esc(monthsText(r)) + '</b> 더 버텨요'; }
+  $('runHint').textContent = c.plan >= 0 && r !== Infinity
     ? '매월 ' + won(c.monthly) + '씩 나가면 ' + untilText(r) + '까지 쓸 수 있어요. 1회 지출은 앞으로 더 쓰면 그만큼 줄어요.'
-    : (c.left >= 0 ? '정기 결제를 추가하면 몇 달 버틸지 보여 줘요.' : '총예산을 늘리거나 정기 결제를 줄여야 해요.');
+      + (c.pending > 0 && c.left < c.monthly ? ' 지금 잔액만으로는 다음 달 고정 지출이 모자라요.' : '')
+    : (c.plan >= 0 ? '정기 결제를 추가하면 몇 달 버틸지 보여 줘요.' : '자금을 추가하거나 정기 결제를 줄여야 해요.');
   // 달 블록 (최대 12칸 = 1년)
   const t = new Date(); const cells = [];
   for (let i = 0; i < 12; i++) {
     const d = new Date(t.getFullYear(), t.getMonth() + i, 1);
-    const fill = r === Infinity ? (c.left > 0 ? 1 : 0) : Math.max(0, Math.min(1, r - i));
+    const fill = r === Infinity ? (c.plan > 0 ? 1 : 0) : Math.max(0, Math.min(1, r - i));
     const cls = fill >= 1 ? 'on' : fill > 0 ? 'part' : '';
     cells.push('<i class="' + cls + '" style="--p:' + Math.round(fill * 100) + '%"><small>' + (d.getMonth() + 1) + '월</small></i>');
   }
@@ -414,14 +459,83 @@ function render() {
 
   // 설정
   if (document.activeElement !== $('rate')) $('rate').value = Number(S.fx_rate);
-  if (document.activeElement !== $('bAmt') && !$('bAmt').dataset.touched) $('bAmt').value = Number(S.total_budget);
-  $('hist').innerHTML = S.changes.length ? S.changes.map(h => {
-    const d = new Date(h.created_at);
-    return '<li><span class="d">' + esc(d.getFullYear() + '. ' + (d.getMonth() + 1) + '. ' + d.getDate() + '.') + '</span><span>' + esc(h.memo || '메모 없음') + '</span><span class="v n">' + esc(won(h.amount)) + '</span></li>';
-  }).join('') : '<li><span></span><span class="d">아직 바꾼 기록이 없어요</span><span></span></li>';
+  renderFunds(c);
   $('payers').innerHTML = [...new Set(S.expenses.map(e => e.payer).filter(Boolean))].map(p => '<option value="' + esc(p) + '">').join('');
   renderCheck();
 }
+
+/* ---------- 공동자금 ---------- */
+function renderFunds(c) {
+  const by = {prize: 0, personal: 0, other: 0}, who = {};
+  for (const f of S.funds) if (!f.pending) {
+    by[f.kind] = (by[f.kind] || 0) + Number(f.amount);
+    if (f.kind === 'personal') { const k = f.source || '이름 없음'; who[k] = (who[k] || 0) + Number(f.amount); }
+  }
+  const people = Object.entries(who).map(([k, v]) => esc(k) + ' ' + esc(won(v))).join(', ');
+  $('fundSum').innerHTML = '<div>들어온 공동자금 <b class="n">' + esc(won(c.total)) + '</b></div>'
+    + '<div class="hint">상금·지원금 ' + esc(won(by.prize)) + ' · 사비 출자 ' + esc(won(by.personal)) + (people ? ' (' + people + ')' : '') + (by.other ? ' · 기타 ' + esc(won(by.other)) : '') + '</div>'
+    + (c.pending > 0 ? '<div class="hint">입금 예정 ' + esc(won(c.pending)) + '은 아직 잔액에 넣지 않았어요</div>' : '');
+  $('funds').innerHTML = S.funds.length ? S.funds.map(f =>
+    '<li data-id="' + esc(f.id) + '" tabindex="0"><span class="d">' + esc(fmtD(f.date)) + '</span>'
+    + '<span class="s"><span>' + esc(f.source || KINDS[f.kind]) + '<span class="tag' + (f.pending ? ' p' : '') + '">' + (f.pending ? '입금 예정' : esc(KINDS[f.kind])) + '</span></span>'
+    + (f.memo ? '<small>' + esc(f.memo) + '</small>' : '')
+    + (f.pending ? '<span><button class="btn sm in" type="button" data-in="' + esc(f.id) + '">들어왔어요</button></span>' : '') + '</span>'
+    + '<span class="v n">' + esc(won(f.amount)) + '</span></li>').join('')
+    : '<li><span></span><span class="d">아직 들어온 자금이 없어요. 상금이나 사비 출자를 추가해 주세요.</span><span></span></li>';
+  $('srcs').innerHTML = [...new Set([...S.funds.map(f => f.source), ...S.expenses.map(e => e.payer)].filter(Boolean))].map(p => '<option value="' + esc(p) + '">').join('');
+}
+let fEditing = null;
+const SRC = {prize: ['어디서 받았나요', '예: OO 창업 대회 상금'], personal: ['누가 냈나요', '이름'], other: ['어디서 왔나요', '예: 앱 수익']};
+function fKindUI() { const k = segVal('fKind'); $('fSrcL').textContent = SRC[k][0]; $('fSrc').placeholder = SRC[k][1]; }
+function openF(f) {
+  fEditing = f ? f.id : null;
+  $('fTitle').textContent = f ? '자금 고치기' : '자금 추가';
+  setSeg('fKind', f ? f.kind : 'prize');
+  $('fSrc').value = f ? f.source : '';
+  $('fAmt').value = f ? Number(f.amount) : '';
+  $('fDate').value = f ? f.date : ymd(new Date());
+  setSeg('fPend', f ? String(!!f.pending) : 'false');
+  $('fPendH').hidden = segVal('fPend') !== 'true';
+  $('fMemo').value = f ? f.memo : '';
+  $('fDel').hidden = !f;
+  fKindUI();
+  $('fdlg').showModal();
+}
+function putFund(item, msg) {
+  const i = S.funds.findIndex(x => x.id === item.id);
+  const funds = [...S.funds]; if (i >= 0) funds[i] = {...funds[i], ...item}; else funds.unshift(item);
+  S = {...S, funds}; render();
+  return save('budget_save_fund', {p_item: item}, msg);
+}
+$('fForm').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const item = {id: fEditing || crypto.randomUUID(), kind: segVal('fKind'), source: $('fSrc').value.trim(),
+    amount: Math.round(parseFloat($('fAmt').value)), date: $('fDate').value, pending: segVal('fPend') === 'true', memo: $('fMemo').value.trim()};
+  if (!(item.amount >= 0) || !item.date) return;
+  $('fdlg').close();
+  putFund(item, fEditing ? '고쳤어요' : (item.pending ? '입금 예정으로 적었어요' : '공동자금에 ' + won(item.amount) + '을 더했어요'));
+});
+$('fDel').addEventListener('click', async () => {
+  const f = S.funds.find(x => x.id === fEditing); if (!f) return;
+  $('fdlg').close();
+  S = {...S, funds: S.funds.filter(x => x.id !== f.id)}; render();
+  const ok = await save('budget_delete_fund', {p_id: f.id});
+  if (ok) toast('지웠어요: ' + (f.source || KINDS[f.kind]), () => save('budget_save_fund', {p_item: f}, '되돌렸어요'));
+});
+$('funds').addEventListener('click', ev => {
+  const inB = ev.target.closest('[data-in]');
+  if (inB) {
+    const f = S.funds.find(x => x.id === inB.dataset.in); if (!f) return;
+    putFund({...f, pending: false, date: ymd(new Date())}, won(f.amount) + '이 들어온 걸로 바꿨어요');
+    return;
+  }
+  const li = ev.target.closest('li[data-id]'); if (!li) return;
+  const f = S.funds.find(x => x.id === li.dataset.id); if (f) openF(f);
+});
+$('funds').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('li[data-id]')) ev.target.click(); });
+$('addFund').addEventListener('click', () => openF(null));
+$('fClose').addEventListener('click', () => $('fdlg').close());
+$('fCancel').addEventListener('click', () => $('fdlg').close());
 
 /* ---------- 이거 사도 되나 ---------- */
 const segVal = id => $(id).querySelector('[aria-pressed=true]').dataset.v;
@@ -437,15 +551,17 @@ function renderCheck() {
     C.innerHTML = ''; return;
   }
   const a = cur === 'USD' ? raw * S.fx_rate : raw;
-  const left2 = c.left - a, monthly2 = c.monthly + (type === 'monthly' ? a : 0);
-  const r1 = runway(c.left, c.monthly), r2 = runway(left2, monthly2);
+  const left2 = c.plan - a, monthly2 = c.monthly + (type === 'monthly' ? a : 0);
+  const r1 = runway(c.plan, c.monthly), r2 = runway(left2, monthly2);
+  $('cNote').hidden = !(c.pending > 0);
+  $('cNote').textContent = c.pending > 0 ? '입금 예정 ' + won(c.pending) + '까지 들어온다고 치고 계산했어요. 지금 잔액은 ' + won(c.left) + '이에요.' : '';
   let cls, icon, msg;
-  if (left2 < 0) { cls = 'no'; icon = 'i-no'; msg = '예산이 ' + won(-left2) + ' 모자라요'; }
+  if (left2 < 0) { cls = 'no'; icon = 'i-no'; msg = '공동자금이 ' + won(-left2) + ' 모자라요'; }
   else if (r2 < 3) { cls = 'warn'; icon = 'i-warn'; msg = '살 수는 있지만 ' + monthsText(r2) + '밖에 못 버텨요'; }
   else { cls = 'ok'; icon = 'i-ok'; msg = '사도 괜찮아요' + (r2 === Infinity ? '' : ' · ' + monthsText(r2) + ' 더 버텨요'); }
   V.className = cls; V.innerHTML = '<svg class="i"><use href="#' + icon + '"/></svg><span>' + esc(msg) + '</span>';
   const row = (k, x, y) => '<div><span class="k">' + k + '</span><span class="x"><span class="a n">' + esc(x) + ' →</span><span class="v n">' + esc(y) + '</span></span></div>';
-  C.innerHTML = row('남는 예산', won(c.left), won(left2))
+  C.innerHTML = row('남는 공동자금', won(c.plan), won(left2))
     + row('매월 고정 지출', won(c.monthly), won(monthly2))
     + row('버티는 기간', r1 === Infinity ? '고정 지출 없음' : monthsText(r1), r2 === Infinity ? '고정 지출 없음' : monthsText(r2) + (left2 >= 0 && r2 !== Infinity ? ' (' + untilText(r2) + '까지)' : ''));
 }
@@ -513,11 +629,11 @@ function openE(e) {
   $('dlg').showModal();
   if (!e) setTimeout(() => $('eName').focus(), 50);
 }
-for (const id of ['eCur', 'eRec', 'cCur', 'cType']) {
+for (const id of ['eCur', 'eRec', 'cCur', 'cType', 'fKind', 'fPend']) {
   $(id).addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return;
     setSeg(id, b.dataset.v);
-    if (id === 'eRec') eRecUI(); if (id === 'eCur') eConv(); if (id[0] === 'c') renderCheck();
+    if (id === 'eRec') eRecUI(); if (id === 'eCur') eConv(); if (id[0] === 'c') renderCheck(); if (id === 'fKind') fKindUI(); if (id === 'fPend') $('fPendH').hidden = b.dataset.v !== 'true';
   });
 }
 $('eAmt').addEventListener('input', eConv);
@@ -566,17 +682,6 @@ $('reload').addEventListener('click', () => load());
 $('goSet').addEventListener('click', () => $('settings').scrollIntoView({behavior: 'smooth'}));
 
 /* ---------- 예산·환율 ---------- */
-$('bAmt').addEventListener('input', () => { $('bAmt').dataset.touched = '1'; });
-$('bForm').addEventListener('submit', async ev => {
-  ev.preventDefault();
-  const v = Math.round(parseFloat($('bAmt').value));
-  if (!(v >= 0)) return;
-  if (v === Number(S.total_budget) && !$('bMemo').value.trim()) { toast('지금 총예산과 같아요'); return; }
-  const memo = $('bMemo').value.trim();
-  delete $('bAmt').dataset.touched; $('bMemo').value = '';
-  S = {...S, total_budget: v, changes: [{id: 'tmp', amount: v, memo, created_at: new Date().toISOString()}, ...S.changes]}; render();
-  save('budget_set_budget', {p_amount: v, p_memo: memo}, '총예산을 ' + won(v) + '으로 바꿨어요');
-});
 $('rForm').addEventListener('submit', async ev => {
   ev.preventDefault();
   const v = Math.round(parseFloat($('rate').value) * 100) / 100;
@@ -618,7 +723,7 @@ const hk = new URLSearchParams(location.hash.slice(1)).get('k');
 let saved = ''; try { saved = localStorage.getItem('ob-code') || ''; } catch {}
 const start = (hk || saved || '').trim().toLowerCase();
 if (start) { enter(start); load(); } else $('gate').classList.add('show');
-setInterval(() => { if (document.visibilityState === 'visible' && !$('dlg').open) load(true); }, 20000);
+setInterval(() => { if (document.visibilityState === 'visible' && !$('dlg').open && !$('fdlg').open) load(true); }, 20000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load(true); });
 window.addEventListener('hashchange', () => { const k = new URLSearchParams(location.hash.slice(1)).get('k'); if (k && k !== code) { enter(k.toLowerCase()); load(); } });
 }
