@@ -79,6 +79,11 @@ label{display:grid;gap:6px;font-size:14px;color:var(--soft)}
 .stats b{display:block;font-size:clamp(18px,3.4vw,26px);font-weight:800}
 
 .hint{font-size:13px;color:var(--soft);margin:0}
+.fl{font-size:14px;color:var(--soft);margin-bottom:6px}
+.owe{font-size:clamp(22px,4.5vw,32px);font-weight:800;line-height:1.25;margin-bottom:14px}
+.owe b{background:var(--y);color:var(--yi);padding:0 6px;border-radius:4px;white-space:nowrap}
+#trs li{align-items:center}
+#trs .ib{width:40px;height:40px}
 
 /* cats */
 .cats{display:grid;gap:14px}
@@ -203,6 +208,27 @@ dialog h3{font-size:22px;font-weight:800;display:flex;justify-content:space-betw
   <ul id="list"></ul>
 </div></section>
 
+<section class="band" id="settle-sec"><div class="wrap">
+  <h2>사비 정산</h2>
+  <div class="sgrid">
+    <div>
+      <div class="owe" id="owe">–</div>
+      <button class="btn y" id="sent" type="button" hidden>보냈어요</button>
+      <p class="hint" id="oweH" style="margin-top:10px"></p>
+    </div>
+    <div>
+      <div class="fsum" id="pSum"></div>
+      <h3 class="sh" style="margin-top:18px">보낸 기록</h3>
+      <ul class="hist" id="trs"></ul>
+      <form id="nForm" class="row" style="margin-top:18px">
+        <label for="nA">팀원 1 이름<input id="nA" type="text" maxlength="20" placeholder="팀원 A"></label>
+        <label for="nB">팀원 2 이름<input id="nB" type="text" maxlength="20" placeholder="팀원 B"></label>
+        <button class="btn pri" type="submit">저장</button>
+      </form>
+    </div>
+  </div>
+</div></section>
+
 <section class="set band" id="settings"><div class="wrap">
   <h2>공동자금과 환율</h2>
   <div class="sgrid">
@@ -244,7 +270,12 @@ dialog h3{font-size:22px;font-weight:800;display:flex;justify-content:space-betw
       <label for="eDate"><span id="eDateL">결제한 날</span><input id="eDate" type="date" required></label>
       <label for="eEnd" id="eEndW" hidden>해지한 날 (선택)<input id="eEnd" type="date"></label>
     </div>
-    <label for="ePayer">누가 결제했나요<input id="ePayer" type="text" maxlength="30" list="payers" placeholder="이름"></label>
+    <div><div class="fl">어디서 냈나요</div>
+    <div class="seg" id="eFrom"><button type="button" data-v="shared" aria-pressed="true">공동자금</button><button type="button" data-v="personal" aria-pressed="false">사비 (반반 나누기)</button></div></div>
+    <div id="eByW" hidden><div class="fl">누가 결제했나요</div>
+    <div class="seg" id="eBy"><button type="button" data-v="a" aria-pressed="true">팀원 A</button><button type="button" data-v="b" aria-pressed="false">팀원 B</button></div>
+    <p class="hint" id="eByH" style="margin-top:6px"></p></div>
+    <label for="ePayer" id="ePayerW">누가 결제 처리했나요 (선택)<input id="ePayer" type="text" maxlength="30" list="payers" placeholder="이름"></label>
     <datalist id="payers"></datalist>
     <label for="eMemo">메모<textarea id="eMemo" maxlength="300"></textarea></label>
     <div class="acts">
@@ -311,7 +342,9 @@ const dim = (y, m) => new Date(y, m, 0).getDate();
 const fmtD = s => { const p = parseD(s); return p.y + '. ' + p.m + '. ' + p.d + '.'; };
 
 let code = '';
-let S = {fx_rate: 1400, funds: [], expenses: []};
+let S = {fx_rate: 1400, name_a: '', name_b: '', funds: [], transfers: [], expenses: []};
+const nm = k => (S['name_' + k] || '').trim() || (k === 'a' ? '팀원 A' : '팀원 B');
+const other = k => k === 'a' ? 'b' : 'a';
 const KINDS = {prize: '상금·지원금', other: '기타'};
 let loaded = false, filter = 'all', editing = null, busy = 0;
 
@@ -333,9 +366,17 @@ const activeMonthly = e => e.recurring && (!e.end_date || cmpD(parseD(e.end_date
 
 function calc() {
   let spent = 0, monthly = 0, once = 0;
-  const byCat = Object.fromEntries(CATS.map(c => [c.id, {spent: 0, monthly: 0}]));
+  const byCat = Object.fromEntries(CATS.map(c => [c.id, {spent: 0, monthly: 0, personal: 0}]));
+  let pSpent = 0, pMonthly = 0, bal = 0; const pBy = {a: 0, b: 0};
   for (const e of S.expenses) {
     const v = krw(e) * count(e);
+    if (e.pay_from === 'personal') {
+      const k = e.paid_by === 'b' ? 'b' : 'a';
+      pSpent += v; pBy[k] += v; bal += (k === 'a' ? 1 : -1) * v / 2;
+      (byCat[e.category] || byCat.etc).personal += v;
+      if (activeMonthly(e)) pMonthly += krw(e);
+      continue;
+    }
     spent += v;
     if (!e.recurring) once += v;
     const bc = byCat[e.category] || byCat.etc;
@@ -345,7 +386,9 @@ function calc() {
   let total = 0, pending = 0;
   for (const f of S.funds) { if (f.pending) pending += Number(f.amount); else total += Number(f.amount); }
   const left = total - spent;
-  return {total, pending, spent, monthly, once, left, plan: left + pending, byCat};
+  const sentBy = {a: 0, b: 0};
+  for (const t of S.transfers || []) { const k = t.from_who === 'b' ? 'b' : 'a'; sentBy[k] += Number(t.amount); bal += (k === 'b' ? -1 : 1) * Number(t.amount); }
+  return {total, pending, spent, monthly, once, left, plan: left + pending, byCat, pSpent, pMonthly, pBy, sentBy, bal: Math.round(bal)};
 }
 const runway = (left, monthly) => monthly > 0 ? Math.max(0, left) / monthly : Infinity;
 function untilText(months) {
@@ -360,7 +403,7 @@ function render() {
   const L = $('left');
   L.textContent = won(c.left);
   L.classList.toggle('neg', c.left < 0);
-  $('leftSub').textContent = '들어온 ' + won(c.total) + ' 중 ' + won(c.spent) + '을 썼어요';
+  $('leftSub').textContent = '들어온 ' + won(c.total) + ' 중 ' + won(c.spent) + '을 썼어요' + (c.pSpent > 0 ? ' · 사비로 낸 ' + won(c.pSpent) + '은 따로' : '');
   $('pend').hidden = !(c.pending > 0);
   $('pend').textContent = c.pending > 0 ? '입금 예정 ' + won(c.pending) + ' · 들어오면 ' + won(c.plan) : '';
   const base = Math.max(c.total + c.pending, c.spent, 1);
@@ -394,30 +437,32 @@ function render() {
   $('months').innerHTML = cells.join('');
 
   // 분류별
-  const max = Math.max(1, ...CATS.map(k => c.byCat[k.id].spent));
+  const max = Math.max(1, ...CATS.map(k => c.byCat[k.id].spent + c.byCat[k.id].personal));
   $('cats').innerHTML = CATS.map(k => {
-    const b = c.byCat[k.id];
-    return '<div class="cat"><div class="h"><span>' + esc(k.name) + '</span><b class="n">' + esc(won(b.spent)) + '</b></div>'
-      + '<div class="bar"><span style="width:' + (b.spent / max * 100).toFixed(1) + '%"></span></div>'
-      + '<div class="m">' + (b.monthly > 0 ? '매월 ' + esc(won(b.monthly)) + ' 고정' : '매월 고정 지출 없음') + '</div></div>';
+    const b = c.byCat[k.id], all = b.spent + b.personal;
+    return '<div class="cat"><div class="h"><span>' + esc(k.name) + '</span><b class="n">' + esc(won(all)) + '</b></div>'
+      + '<div class="bar"><span style="width:' + (all / max * 100).toFixed(1) + '%"></span></div>'
+      + '<div class="m">' + (b.personal > 0 ? '공동자금 ' + esc(won(b.spent)) + ' · 사비 ' + esc(won(b.personal)) + ' · ' : '') + (b.monthly > 0 ? '매월 ' + esc(won(b.monthly)) + ' 고정' : '매월 고정 지출 없음') + '</div></div>';
   }).join('');
 
   // 칩
-  $('chips').innerHTML = [{id: 'all', name: '전체'}, ...CATS].map(k =>
+  $('chips').innerHTML = [{id: 'all', name: '전체'}, ...CATS, {id: 'personal', name: '사비만'}].map(k =>
     '<button type="button" data-f="' + k.id + '" aria-pressed="' + (filter === k.id) + '">' + esc(k.name) + '</button>').join('');
 
   // 목록
-  const items = S.expenses.filter(e => filter === 'all' || e.category === filter);
+  const items = S.expenses.filter(e => filter === 'all' || (filter === 'personal' ? e.pay_from === 'personal' : e.category === filter));
   if (!items.length) {
     $('list').innerHTML = '<li class="empty" style="cursor:default;display:grid"><span>' + (S.expenses.length ? '이 분류에는 아직 지출이 없어요.' : '아직 적은 지출이 없어요. Claude Code 구독부터 적어 볼까요?') + '</span></li>';
   } else {
     $('list').innerHTML = items.map(e => {
       const n = count(e), ended = e.recurring && !activeMonthly(e);
       const tag = e.recurring ? '<span class="tag' + (ended ? ' end' : '') + '">' + (ended ? '해지함' : '매월') + '</span>' : '';
-      const meta = [catName(e.category), e.payer ? e.payer + ' 결제' : '', e.recurring ? fmtD(e.start_date) + '부터 · ' + n + '번 냄' : fmtD(e.start_date), e.memo].filter(Boolean).map(esc).join(' · ');
+      const mine = e.pay_from === 'personal';
+      const ptag = mine ? '<span class="tag end">사비 · ' + esc(nm(e.paid_by === 'b' ? 'b' : 'a')) + '</span>' : '';
+      const meta = [catName(e.category), !mine && e.payer ? e.payer + ' 결제' : '', e.recurring ? fmtD(e.start_date) + '부터 · ' + n + '번 냄' : fmtD(e.start_date), e.memo].filter(Boolean).map(esc).join(' · ');
       const one = krw(e);
       const sub = (e.currency === 'USD' ? usd(e.amount) + ' · ' : '') + (e.recurring ? '지금까지 ' + won(one * n) : '');
-      return '<li data-id="' + esc(e.id) + '" tabindex="0"><div class="nm">' + esc(e.name) + tag + '</div><div class="meta">' + meta + '</div>'
+      return '<li data-id="' + esc(e.id) + '" tabindex="0"><div class="nm">' + esc(e.name) + tag + ptag + '</div><div class="meta">' + meta + '</div>'
         + '<div class="am n">' + esc(won(one)) + (e.recurring ? '<span style="font-weight:600;font-size:13px"> /월</span>' : '') + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div></li>';
     }).join('');
   }
@@ -425,7 +470,62 @@ function render() {
   // 설정
   if (document.activeElement !== $('rate')) $('rate').value = Number(S.fx_rate);
   renderFunds(c);
+  renderSettle(c);
   $('payers').innerHTML = [...new Set(S.expenses.map(e => e.payer).filter(Boolean))].map(p => '<option value="' + esc(p) + '">').join('');
+}
+
+/* ---------- 사비 정산 ---------- */
+let owe = null;
+function renderSettle(c) {
+  const b = c.bal;
+  owe = Math.abs(b) >= 1 ? {from: b > 0 ? 'b' : 'a', amount: Math.abs(b)} : null;
+  if (owe) {
+    $('owe').innerHTML = esc(nm(owe.from)) + '님이 ' + esc(nm(other(owe.from))) + '님에게 <b>' + esc(won(owe.amount)) + '</b> 보내면 반반이 맞아요';
+    $('sent').textContent = nm(owe.from) + '님이 ' + won(owe.amount) + ' 보냈어요';
+  } else $('owe').textContent = c.pSpent > 0 ? '정산 끝! 서로 보낼 돈이 없어요' : '아직 사비로 낸 지출이 없어요';
+  $('sent').hidden = !owe;
+  $('oweH').textContent = '사비로 낸 지출은 반씩 나눠 내요. 결제한 사람이 아닌 쪽이 반을 보내면 돼요. 사비 지출은 공동자금 잔액에서 빼지 않아요.'
+    + (!S.name_a && !S.name_b ? ' 오른쪽 아래에 두 사람 이름을 적어 두면 보기 편해요.' : '');
+  $('pSum').innerHTML = '<div>사비로 낸 돈 <b class="n">' + esc(won(c.pSpent)) + '</b></div>'
+    + '<div class="hint">' + esc(nm('a')) + ' 결제 ' + esc(won(c.pBy.a)) + ' · ' + esc(nm('b')) + ' 결제 ' + esc(won(c.pBy.b)) + '</div>'
+    + (c.pMonthly > 0 ? '<div class="hint">사비로 매월 나가는 돈 ' + esc(won(c.pMonthly)) + '</div>' : '');
+  const trs = S.transfers || [];
+  $('trs').innerHTML = trs.length ? trs.map(t => '<li><span class="d">' + esc(fmtD(t.date)) + '</span><span>' + esc(nm(t.from_who === 'b' ? 'b' : 'a')) + ' → ' + esc(nm(t.from_who === 'b' ? 'a' : 'b')) + (t.memo ? ' · ' + esc(t.memo) : '') + '</span>'
+    + '<span class="v n" style="display:flex;align-items:center;gap:4px">' + esc(won(t.amount)) + '<button class="ib" type="button" data-del="' + esc(t.id) + '" aria-label="이 기록 지우기"><svg class="i"><use href="#i-x"/></svg></button></span></li>').join('')
+    : '<li><span></span><span class="d">아직 보낸 기록이 없어요</span><span></span></li>';
+  if (document.activeElement !== $('nA') && !$('nA').dataset.t) $('nA').value = S.name_a || '';
+  if (document.activeElement !== $('nB') && !$('nB').dataset.t) $('nB').value = S.name_b || '';
+  for (const k of ['a', 'b']) document.querySelector('#eBy [data-v=' + k + ']').textContent = nm(k);
+}
+$('sent').addEventListener('click', () => {
+  if (!owe) return;
+  const t = {id: crypto.randomUUID(), from_who: owe.from, amount: owe.amount, date: ymd(new Date()), memo: ''};
+  S = {...S, transfers: [t, ...(S.transfers || [])]}; render();
+  save('budget_save_transfer', {p_item: t}, '보낸 걸로 적었어요');
+});
+$('trs').addEventListener('click', async ev => {
+  const bt = ev.target.closest('[data-del]'); if (!bt) return;
+  const t = (S.transfers || []).find(x => x.id === bt.dataset.del); if (!t) return;
+  S = {...S, transfers: S.transfers.filter(x => x.id !== t.id)}; render();
+  const ok = await save('budget_delete_transfer', {p_id: t.id});
+  if (ok) toast('보낸 기록을 지웠어요', () => save('budget_save_transfer', {p_item: t}, '되돌렸어요'));
+});
+for (const id of ['nA', 'nB']) $(id).addEventListener('input', () => { $(id).dataset.t = '1'; });
+$('nForm').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const a = $('nA').value.trim(), b = $('nB').value.trim();
+  delete $('nA').dataset.t; delete $('nB').dataset.t;
+  S = {...S, name_a: a, name_b: b}; render(); document.activeElement.blur();
+  save('budget_set_names', {p_a: a, p_b: b}, '이름을 저장했어요');
+});
+function eByHint() {
+  const v = parseFloat($('eAmt').value), k = segVal('eBy');
+  const w = v > 0 ? (segVal('eCur') === 'USD' ? v * S.fx_rate : v) : 0;
+  $('eByH').textContent = w > 0 ? nm(other(k)) + '님이 ' + nm(k) + '님에게 ' + won(w / 2) + (segVal('eRec') === 'true' ? '씩 매달' : '') + ' 보내면 돼요' : '';
+}
+function eFromUI() {
+  const mine = segVal('eFrom') === 'personal';
+  $('eByW').hidden = !mine; $('ePayerW').hidden = mine; eByHint();
 }
 
 /* ---------- 공동자금 ---------- */
@@ -557,20 +657,23 @@ function openE(e) {
   $('eDate').value = e ? e.start_date : ymd(new Date());
   $('eEnd').value = e && e.end_date ? e.end_date : '';
   $('ePayer').value = e ? e.payer : (localStorage.getItem('ob-payer') || '');
+  let lf = 'personal', lb = 'a'; try { lf = localStorage.getItem('ob-from') || 'personal'; lb = localStorage.getItem('ob-by') || 'a'; } catch {}
+  setSeg('eFrom', e ? (e.pay_from === 'personal' ? 'personal' : 'shared') : lf);
+  setSeg('eBy', e ? (e.paid_by === 'b' ? 'b' : 'a') : lb);
   $('eMemo').value = e ? e.memo : '';
   $('eDel').hidden = !e;
-  eRecUI(); eConv();
+  eRecUI(); eConv(); eFromUI();
   $('dlg').showModal();
   if (!e) setTimeout(() => $('eName').focus(), 50);
 }
-for (const id of ['eCur', 'eRec', 'fKind', 'fPend']) {
+for (const id of ['eCur', 'eRec', 'eFrom', 'eBy', 'fKind', 'fPend']) {
   $(id).addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return;
     setSeg(id, b.dataset.v);
-    if (id === 'eRec') eRecUI(); if (id === 'eCur') eConv(); if (id === 'fKind') fKindUI(); if (id === 'fPend') $('fPendH').hidden = b.dataset.v !== 'true';
+    if (id === 'eRec') eRecUI(); if (id === 'eCur') eConv(); if (id === 'eFrom') eFromUI(); if (id[0] === 'e') eByHint(); if (id === 'fKind') fKindUI(); if (id === 'fPend') $('fPendH').hidden = b.dataset.v !== 'true';
   });
 }
-$('eAmt').addEventListener('input', eConv);
+$('eAmt').addEventListener('input', () => { eConv(); eByHint(); });
 $('dClose').addEventListener('click', () => $('dlg').close());
 $('eCancel').addEventListener('click', () => $('dlg').close());
 $('eForm').addEventListener('submit', async ev => {
@@ -581,11 +684,13 @@ $('eForm').addEventListener('submit', async ev => {
     category: $('eCat').value, name: $('eName').value.trim(),
     amount: parseFloat($('eAmt').value), currency: segVal('eCur'),
     recurring: rec, start_date: $('eDate').value, end_date: rec ? $('eEnd').value : '',
-    payer: $('ePayer').value.trim(), memo: $('eMemo').value.trim()
+    payer: $('ePayer').value.trim(), memo: $('eMemo').value.trim(),
+    pay_from: segVal('eFrom'), paid_by: segVal('eFrom') === 'personal' ? segVal('eBy') : null
   };
+  if (item.pay_from === 'personal') item.payer = '';
   if (!item.name || !(item.amount >= 0) || !item.start_date) return;
   if (item.end_date && item.end_date < item.start_date) { toast('해지한 날이 첫 결제일보다 빨라요'); return; }
-  try { localStorage.setItem('ob-payer', item.payer); } catch {}
+  try { if (item.payer) localStorage.setItem('ob-payer', item.payer); localStorage.setItem('ob-from', item.pay_from); if (item.paid_by) localStorage.setItem('ob-by', item.paid_by); } catch {}
   // 바로 화면에 반영
   const i = S.expenses.findIndex(x => x.id === item.id);
   const copy = {...S, expenses: [...S.expenses]};
